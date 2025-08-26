@@ -1,0 +1,179 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+<title>Analog Clock with Tick Toggle</title>
+<style>
+  :root {
+    --size: min(400px, 80vmin);
+    --bg: radial-gradient(circle at 30% 30%, #1a2238, #0d1117);
+    --accent: #4ade80;
+  }
+
+  body {
+    height:100vh; margin:0;
+    display:flex; align-items:center; justify-content:center;
+    background:var(--bg); color:white;
+    font-family:sans-serif;
+    flex-direction:column;
+  }
+
+  .clock {
+    position:relative;
+    width:var(--size); height:var(--size);
+    border-radius:50%;
+    background:radial-gradient(circle,#1f2937,#0d1117 80%);
+    box-shadow: 0 0 20px rgba(0,0,0,0.7), inset 0 0 10px rgba(255,255,255,0.05);
+  }
+
+  .center {
+    position:absolute;
+    top:50%; left:50%;
+    width:14px; height:14px;
+    background:var(--accent);
+    border-radius:50%;
+    transform:translate(-50%,-50%);
+    z-index:10;
+    box-shadow:0 0 8px var(--accent);
+  }
+
+  .tick {
+    position:absolute;
+    top:0; left:50%;
+    width:3px; height:10px;
+    background:white;
+    opacity:0.7;
+    transform-origin:center calc(var(--size)/2);
+  }
+  .tick.big { height:18px; width:5px; opacity:1; }
+
+  .num {
+    position:absolute;
+    font-size:clamp(14px, 5vmin, 22px);
+    font-weight:bold;
+    text-shadow:0 0 4px rgba(0,0,0,0.6);
+    color:#e5e7eb;
+    transform:translate(-50%,-50%);
+    pointer-events:none;
+  }
+
+  .hand {
+    position:absolute;
+    top:50%; left:50%;
+    transform-origin:50% 90%;
+    transform:translate(-50%,-90%) rotate(0deg);
+    border-radius:6px;
+  }
+  .hour { width:8px; height:25%; background:#f1f5f9; z-index:4; }
+  .minute{ width:5px; height:35%; background:#cbd5e1; z-index:5; }
+  .second{ width:3px; height:40%; background:var(--accent); box-shadow:0 0 8px var(--accent); z-index:6;}
+
+  .digital {
+    margin-top:14px;
+    font-size:20px;
+    letter-spacing:1px;
+  }
+
+  .controls {
+    margin-top:10px;
+  }
+  button {
+    background:#1f2937;
+    color:#e5e7eb;
+    border:1px solid rgba(255,255,255,0.2);
+    padding:6px 12px;
+    border-radius:6px;
+    cursor:pointer;
+    font-size:14px;
+  }
+  button:hover { background:#374151; }
+</style>
+</head>
+<body>
+  <div class="clock" id="clock">
+    <div class="hand hour" id="hour"></div>
+    <div class="hand minute" id="minute"></div>
+    <div class="hand second" id="second"></div>
+    <div class="center"></div>
+  </div>
+  <div class="digital" id="digital">--:--:--</div>
+  <div class="controls">
+    <button id="toggleSound">🔊 Tick Sound: ON</button>
+  </div>
+
+<script>
+const hourHand=document.getElementById("hour");
+const minuteHand=document.getElementById("minute");
+const secondHand=document.getElementById("second");
+const digital=document.getElementById("digital");
+const clock=document.getElementById("clock");
+
+let soundOn=true;
+let audioCtx=null;
+
+/* build ticks + numbers */
+for(let i=0;i<60;i++){
+  const t=document.createElement("div");
+  t.className="tick"+(i%5===0?" big":"");
+  t.style.transform=`translate(-50%,0) rotate(${i*6}deg)`;
+  clock.appendChild(t);
+}
+for(let n=1;n<=12;n++){
+  const num=document.createElement("div");
+  num.className="num";
+  const angle=(n/12)*2*Math.PI;
+  const r=43;
+  num.style.left=`${50+r*Math.sin(angle)}%`;
+  num.style.top =`${50-r*Math.cos(angle)}%`;
+  num.textContent=n;
+  clock.appendChild(num);
+}
+
+/* Web Audio API smooth tick sound */
+function playTick(){
+  if(!soundOn) return;
+  if(!audioCtx) audioCtx=new (window.AudioContext||window.webkitAudioContext)();
+  const osc=audioCtx.createOscillator();
+  const gain=audioCtx.createGain();
+  osc.type="sine";            // smoother than square
+  osc.frequency.value=800;    // tick pitch
+  gain.gain.setValueAtTime(0.15,audioCtx.currentTime);
+  gain.gain.exponentialRampToValueAtTime(0.001,audioCtx.currentTime+0.08);
+  osc.connect(gain).connect(audioCtx.destination);
+  osc.start(); osc.stop(audioCtx.currentTime+0.08);
+}
+
+/* update clock */
+let lastSec=-1;
+function update(){
+  const now=new Date();
+  const h=now.getHours(), m=now.getMinutes(), s=now.getSeconds();
+  const ms=now.getMilliseconds();
+
+  const secAngle=(s+ms/1000)*6;
+  const minAngle=m*6+s*0.1;
+  const hourAngle=(h%12)*30+m*0.5+s*(0.5/60);
+
+  secondHand.style.transform=`translate(-50%,-90%) rotate(${secAngle}deg)`;
+  minuteHand.style.transform=`translate(-50%,-90%) rotate(${minAngle}deg)`;
+  hourHand.style.transform  =`translate(-50%,-90%) rotate(${hourAngle}deg)`;
+
+  digital.textContent=now.toLocaleTimeString();
+
+  if(s!==lastSec){
+    playTick();
+    lastSec=s;
+  }
+  requestAnimationFrame(update);
+}
+update();
+
+/* toggle button */
+document.getElementById("toggleSound").addEventListener("click",()=>{
+  soundOn=!soundOn;
+  document.getElementById("toggleSound").textContent=soundOn?"🔊 Tick Sound: ON":"🔇 Tick Sound: OFF";
+});
+</script>
+</body>
+</html>
